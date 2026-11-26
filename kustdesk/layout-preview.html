@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kustdesk Layout Preview</title>
+<style>
+:root{
+  --bg:#0e1013;--fg:#e8eaed;--muted:#9aa0a6;--accent:#0071ff;
+  --panel:#15171c;--pad:#1e222a;--pad-edge:#2b3039;--btn:#262b34;--btn-edge:#353b46;
+  --kb:#1b1d22;--key:#2c3038;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 16px 40px;gap:16px;overflow-x:hidden}
+h1{font-size:20px;font-weight:600;letter-spacing:.2px}
+.sub{color:var(--muted);max-width:880px;text-align:center}
+#stage{width:100%;display:flex;justify-content:center}
+#scaler{transform-origin:top left}
+.phone{width:877px;height:404px;border-radius:36px;background:#050505;padding:8px;
+  box-shadow:0 0 0 2px #2a2a2a,0 24px 70px rgba(0,0,0,.65);position:relative}
+.screen{width:861px;height:388px;border-radius:28px;overflow:hidden;position:relative;background:#000;
+  display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+.main{flex:1;display:flex;min-height:0}
+.main.left{flex-direction:row-reverse}
+.remote{flex:1;position:relative;overflow:hidden;background:#000;cursor:grab;touch-action:none}
+.remote:active{cursor:grabbing}
+.panel{width:258px;flex:none;background:var(--panel);display:flex;flex-direction:column;padding:8px;gap:6px;
+  border-left:1px solid #000}
+.main.left .panel{border-left:none;border-right:1px solid #000}
+
+/* fake remote PC */
+#desk{position:absolute;transform-origin:0 0;overflow:hidden;
+  background:radial-gradient(120% 90% at 20% 10%,#2b5fb8 0%,#173a7a 45%,#0b1f45 100%)}
+.icon{position:absolute;width:46px;text-align:center;font-size:7px;color:#fff;text-shadow:0 1px 2px #000}
+.icon i{display:block;width:22px;height:22px;margin:0 auto 2px;border-radius:5px}
+.win{position:absolute;left:14%;top:8%;width:72%;height:72%;background:#0c0c0c;border-radius:5px;
+  box-shadow:0 8px 30px rgba(0,0,0,.6);display:flex;flex-direction:column;overflow:hidden;border:1px solid #333}
+.win .tb{height:15px;background:#1f1f1f;display:flex;align-items:center;padding:0 6px;font-size:7px;color:#ccc;gap:6px}
+.win .tb span{flex:1}
+.win .tb b{width:7px;height:7px;border-radius:50%;background:#555;display:inline-block}
+#term{flex:1;overflow:hidden;font:7.5px/1.45 Consolas,"Cascadia Mono",monospace;color:#cfd3d8;padding:5px 7px}
+#term .g{color:#5fd38d}#term .y{color:#f2c94c}#term .b{color:#6aa8ff}#term .m{color:#9aa0a6}
+#prompt::after{content:"▌";color:#cfd3d8;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:7%;background:rgba(20,22,28,.92);
+  display:flex;align-items:center;justify-content:center;gap:5px}
+.taskbar i{width:9px;height:9px;border-radius:2px;background:#4a90e2;display:block;opacity:.9}
+.taskbar i:nth-child(2){background:#f2c94c}.taskbar i:nth-child(3){background:#5fd38d}.taskbar i:nth-child(4){background:#e86a6a}
+#cursor{position:absolute;width:11px;height:17px;pointer-events:none;z-index:5;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+#ctx{position:absolute;z-index:4;background:#2b2b2b;border:1px solid #444;border-radius:4px;padding:3px 0;
+  font-size:7.5px;color:#eee;min-width:78px;display:none;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+#ctx div{padding:2px 9px}
+#ctx div.hl{background:#0a64d8}
+.ripple{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2px solid #fff;
+  pointer-events:none;z-index:6;animation:rip .45s ease-out forwards}
+.ripple.r{border-color:#ffb020}
+@keyframes rip{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}
+#toast{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.72);color:#fff;font-size:11px;
+  padding:4px 9px;border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+#toast.on{opacity:1}
+.hintbar{position:absolute;right:8px;top:8px;font-size:10px;color:#cfd3d8;background:rgba(0,0,0,.5);
+  padding:2px 8px;border-radius:10px;pointer-events:none;z-index:8}
+#bar{position:absolute;left:0;right:0;bottom:0;height:44px;background:var(--accent);display:flex;align-items:center;
+  padding:0 6px;gap:2px;transform:translateY(100%);transition:transform .2s;z-index:8}
+#bar.on{transform:none}
+#bar button{background:none;border:0;color:#fff;font-size:11px;padding:6px 10px;border-radius:6px;cursor:pointer}
+#bar button:hover{background:rgba(255,255,255,.15)}
+
+/* trackpad panel */
+#pad{flex:1;border-radius:12px;background:var(--pad);border:1px solid var(--pad-edge);position:relative;
+  touch-action:none;cursor:crosshair;overflow:hidden;
+  background-image:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1px);background-size:10px 10px}
+#pad .lbl{position:absolute;inset:auto 0 10px 0;text-align:center;color:#6b717b;font-size:10.5px;line-height:1.5;pointer-events:none}
+#pad .t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#3a404b;
+  font-size:13px;letter-spacing:3px;font-weight:600;pointer-events:none}
+#pad.on{border-color:#3c5d92}
+.dot{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:rgba(0,113,255,.25);
+  border:1px solid rgba(0,113,255,.6);pointer-events:none}
+.btns{display:grid;grid-template-columns:1fr 46px 1fr;gap:5px;height:74px;flex:none}
+.mb{background:var(--btn);border:1px solid var(--btn-edge);border-radius:10px;color:#cfd3d8;font-size:11px;font-weight:600;
+  letter-spacing:.6px;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none}
+.mb.down{background:var(--accent);border-color:var(--accent);color:#fff}
+.wheel{display:flex;flex-direction:column;gap:3px}
+.wheel .mb{font-size:12px;flex:1;letter-spacing:0}
+.wheel .mid{flex:1.4;background:repeating-linear-gradient(0deg,#3a404b 0 2px,#2a2f38 2px 5px);border-radius:8px;
+  border:1px solid var(--btn-edge);cursor:ns-resize;touch-action:none}
+.wheel .mid.down{outline:2px solid var(--accent)}
+.row{display:flex;gap:5px;height:34px;flex:none}
+.tool{flex:1;background:transparent;border:1px solid var(--btn-edge);border-radius:9px;color:#cfd3d8;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:5px;font-size:10.5px}
+.tool:hover{background:#20242c}
+.tool.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tool svg{width:16px;height:16px}
+
+/* keyboard mode */
+#keys{display:none;flex:1;grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;gap:4px}
+.k{background:var(--btn);border:1px solid var(--btn-edge);border-radius:7px;color:#e1e4e8;font-size:10.5px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap}
+.k.mod.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.k.back{background:#2d3a52;border-color:#3c5d92}
+.screen.kb #keys{display:grid}
+.screen.kb #pad,.screen.kb .btns,.screen.kb .row{display:none}
+#ime{height:0;flex:none;background:var(--kb);overflow:hidden;transition:height .22s ease;display:flex;flex-direction:column;
+  padding:0 8px;gap:5px;justify-content:center}
+.screen.kb #ime{height:178px;padding:6px 8px}
+.imerow{display:flex;gap:5px;justify-content:center}
+.ik{flex:0 0 7.6%;height:34px;background:var(--key);border-radius:6px;display:flex;align-items:center;justify-content:center;
+  color:#e8eaed;font-size:14px;cursor:pointer}
+.ik.w{flex-basis:12%;font-size:11px;color:#bbb}
+.ik.sp{flex-basis:44%}
+.ik:active{background:#454b56}
+
+.notes{max-width:880px;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{background:#15181d;border:1px solid #23272e;border-radius:12px;padding:14px 16px}
+.card h2{font-size:13px;font-weight:600;margin-bottom:6px;color:#fff}
+.card ul{padding-left:18px;color:#c4c8cd}
+.card li{margin:3px 0}
+kbd{background:#262b34;border:1px solid #353b46;border-radius:4px;padding:0 5px;font-size:12px}
+@media (max-width:700px){.notes{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Kustdesk: landscape trackpad layout</h1>
+<p class="sub">Your vivo in landscape at true proportions. The left 70% is your PC's screen and the right 30% is the mouse. Everything below works: drag on the trackpad, press the buttons, and try the ⌨ and ⇄ buttons.</p>
+
+<div id="stage"><div id="scaler">
+<div class="phone"><div class="screen" id="screen">
+  <div class="main" id="main">
+    <div class="remote" id="remote">
+      <div id="desk">
+        <div class="icon" style="left:2%;top:4%"><i style="background:#8fb3e8"></i>Recycle Bin</div>
+        <div class="icon" style="left:2%;top:22%"><i style="background:#d97757"></i>Claude Code</div>
+        <div class="icon" style="left:2%;top:40%"><i style="background:#5fd38d"></i>Projects</div>
+        <div class="win">
+          <div class="tb"><span>Terminal: agent session</span><b></b><b></b><b style="background:#e86a6a"></b></div>
+          <div id="term"></div>
+        </div>
+        <div class="taskbar"><i></i><i></i><i></i><i></i></div>
+        <div id="ctx"><div>View</div><div>Sort by</div><div>Refresh</div><div>New</div><div>Display settings</div></div>
+        <svg id="cursor" viewBox="0 0 11 17"><path d="M1 1 L1 14 L4.2 11 L6.6 16 L8.4 15.2 L6 10.2 L10 10.2 Z" fill="#fff" stroke="#000" stroke-width="1"/></svg>
+      </div>
+      <div class="hintbar" id="hint">pinch = zoom · drag = pan</div>
+      <div id="toast"></div>
+      <div id="bar">
+        <button data-say="Disconnect">✕ Disconnect</button>
+        <button data-say="Display options">Display</button>
+        <button data-say="Chat">Chat</button>
+        <button data-say="More actions">More ⋮</button>
+      </div>
+    </div>
+
+    <div class="panel" id="panel">
+      <div id="pad"><div class="t">TRACKPAD</div><div class="lbl">slide = move · tap = click<br>2 fingers = scroll</div></div>
+      <div class="btns">
+        <div class="mb" id="bL">LEFT</div>
+        <div class="wheel"><div class="mb" id="wU">▲</div><div class="mid" id="wM" title="drag to scroll, tap = middle click"></div><div class="mb" id="wD">▼</div></div>
+        <div class="mb" id="bR">RIGHT</div>
+      </div>
+      <div class="row">
+        <button class="tool" id="tKb" title="Keyboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M7 14h10"/></svg></button>
+        <button class="tool" id="tSw" title="Move panel to other side"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7h13l-3-3M17 17H4l3 3"/></svg></button>
+        <button class="tool" id="tMore" title="RustDesk toolbar"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+      </div>
+      <div id="keys">
+        <div class="k mod" data-mod="Ctrl">Ctrl</div><div class="k mod" data-mod="Alt">Alt</div><div class="k mod" data-mod="Shift">Shift</div><div class="k mod" data-mod="Win">Win</div><div class="k back" id="kBack" title="Back to mouse">🖱</div>
+        <div class="k" data-k="Esc">Esc</div><div class="k" data-k="Tab">Tab</div><div class="k" data-k="Del">Del</div><div class="k" data-k="Enter">⏎</div><div class="k" data-k="F-keys">Fn</div>
+        <div class="k" data-k="←">←</div><div class="k" data-k="↑">↑</div><div class="k" data-k="↓">↓</div><div class="k" data-k="→">→</div><div class="k" data-k="Home">Home</div>
+        <div class="k" data-k="Ctrl+C">^C</div><div class="k" data-k="Ctrl+V">^V</div><div class="k" data-k="Ctrl+Z">^Z</div><div class="k" data-k="Ctrl+A">^A</div><div class="k" data-k="End">End</div>
+      </div>
+    </div>
+  </div>
+  <div id="ime"></div>
+</div></div>
+</div></div>
+
+<div class="notes">
+  <div class="card"><h2>Try it here</h2><ul>
+    <li>Drag on the <b>trackpad</b> to move the cursor. A quick click is a left click.</li>
+    <li>Use your mouse wheel over the trackpad to scroll (on the phone, that's two fingers).</li>
+    <li><b>RIGHT</b> opens the desktop menu. Move to an item, then click <b>LEFT</b>.</li>
+    <li>On the screen side, the wheel zooms, dragging pans, and a double-click resets.</li>
+    <li><b>⌨</b> opens the phone keyboard and swaps the panel for shortcut keys. <b>⇄</b> moves the panel to the left.</li>
+  </ul></div>
+  <div class="card"><h2>How it behaves on the phone</h2><ul>
+    <li>Your PC keeps normal RustDesk: same ID and password, no changes.</li>
+    <li>Kustdesk installs next to RustDesk as a separate app.</li>
+    <li>Touching the screen side never clicks, so there are no accidental clicks.</li>
+    <li>Drag: hold <b>LEFT</b> with one thumb and slide on the pad with the other.</li>
+    <li>The <b>⋯</b> button brings up RustDesk's usual toolbar (disconnect, display, chat).</li>
+  </ul></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const screenEl = $('#screen'), main = $('#main'), remote = $('#remote'), desk = $('#desk'),
+      cur = $('#cursor'), term = $('#term'), toastEl = $('#toast'), ctx = $('#ctx'), pad = $('#pad');
+
+let pageScale = 1, nx = .55, ny = .5, zoom = 1, tx = 0, ty = 0, dw = 0, dh = 0, ox = 0, oy = 0;
+const mods = new Set();
+
+function fitStage() {
+  const avail = Math.min(window.innerWidth - 32, 1240);
+  pageScale = Math.min(1.35, avail / 877);
+  $('#scaler').style.transform = `scale(${pageScale})`;
+  $('#stage').style.height = (404 * pageScale) + 'px';
+  $('#scaler').style.width = (877 * pageScale) + 'px';
+}
+function layout() {
+  const rw = remote.clientWidth, rh = remote.clientHeight;
+  const f = Math.min(rw / 16, rh / 9);
+  dw = 16 * f; dh = 9 * f; ox = (rw - dw) / 2; oy = (rh - dh) / 2;
+  desk.style.left = ox + 'px'; desk.style.top = oy + 'px';
+  desk.style.width = dw + 'px'; desk.style.height = dh + 'px';
+  desk.style.fontSize = (dh / 339 * 100) + '%';
+  applyView();
+}
+function clampView() {
+  zoom = Math.min(3, Math.max(1, zoom));
+  if (zoom === 1) { tx = 0; ty = 0; return; }
+  tx = Math.min(0, Math.max(dw - dw * zoom, tx));
+  ty = Math.min(0, Math.max(dh - dh * zoom, ty));
+}
+function applyView() {
+  clampView();
+  desk.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`;
+  cur.style.left = (nx * dw) + 'px';
+  cur.style.top = (ny * dh) + 'px';
+}
+function followCursor() {
+  if (zoom === 1) return;
+  const sx = tx + nx * dw * zoom, sy = ty + ny * dh * zoom, m = 24;
+  if (sx < m) tx += m - sx; else if (sx > dw - m) tx -= sx - (dw - m);
+  if (sy < m) ty += m - sy; else if (sy > dh - m) ty -= sy - (dh - m);
+}
+
+let toastTimer;
+function say(msg) {
+  toastEl.textContent = 'Sent to PC: ' + msg;
+  toastEl.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('on'), 1100);
+}
+function ripple(right) {
+  const r = document.createElement('div');
+  r.className = 'ripple' + (right ? ' r' : '');
+  r.style.left = (nx * dw) + 'px'; r.style.top = (ny * dh) + 'px';
+  desk.appendChild(r); setTimeout(() => r.remove(), 500);
+}
+function ctxItemAtCursor() {
+  if (ctx.style.display !== 'block') return null;
+  const b = cur.getBoundingClientRect();
+  const el = document.elementFromPoint(b.left + 1, b.top + 1);
+  return el && el.parentElement === ctx ? el : null;
+}
+function hoverCtx() {
+  ctx.querySelectorAll('div').forEach(d => d.classList.remove('hl'));
+  const it = ctxItemAtCursor(); if (it) it.classList.add('hl');
+}
+function leftClick() {
+  ripple(false);
+  const it = ctxItemAtCursor();
+  if (ctx.style.display === 'block') {
+    ctx.style.display = 'none';
+    say(it ? 'left click → "' + it.textContent + '"' : 'left click');
+    return;
+  }
+  say('left click');
+}
+function rightClick() {
+  ripple(true);
+  ctx.style.left = Math.min(nx * dw + 2, dw - 82) + 'px';
+  ctx.style.top = Math.min(ny * dh + 2, dh - 70) + 'px';
+  ctx.style.display = 'block';
+  say('right click');
+}
+function scrollBy(steps) {
+  term.scrollTop += steps * 11;
+  say(steps > 0 ? 'scroll down' : 'scroll up');
+}
+function moveBy(dx, dy) {
+  const k = 1.6 / pageScale;
+  nx = Math.min(1, Math.max(0, nx + dx * k / (dw * zoom)));
+  ny = Math.min(1, Math.max(0, ny + dy * k / (dh * zoom)));
+  followCursor(); applyView(); hoverCtx();
+}
+
+/* terminal content */
+const lines = [
+  ['m','$ claude'],['b','● Reading src/payments/checkout.ts'],['b','● Running test suite (142 tests)'],
+  ['g','✓ 139 passed'],['y','✗ 3 failed: checkout.spec.ts'],['b','● Fixing currency rounding in applyDiscount()'],
+  ['b','● Re-running failed tests'],['g','✓ 142 passed'],['y','? Allow edit to .env.production? (y/n)'],
+  ['m','  waiting for approval…'],['b','● Drafting PR description'],['g','✓ Branch fix/rounding pushed'],
+  ['b','● Checking CI status'],['m','  CI running: 4 of 9 jobs done'],['g','✓ Lint passed'],['g','✓ Type check passed'],
+  ['b','● Summarising changes for review'],['m','  3 files changed, 41 insertions, 12 deletions'],
+];
+term.innerHTML = lines.map(([c,t]) => `<div class="${c}">${t}</div>`).join('') + '<div>&gt; <span id="prompt"></span></div>';
+const prompt = $('#prompt');
+
+/* trackpad: drag to move, quick click = left click, wheel = two-finger scroll */
+let padDown = null;
+pad.addEventListener('pointerdown', e => {
+  pad.setPointerCapture(e.pointerId);
+  padDown = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+  pad.classList.add('on');
+  const d = document.createElement('div'); d.className = 'dot'; d.id = 'padDot'; pad.appendChild(d); placeDot(e);
+});
+pad.addEventListener('pointermove', e => {
+  if (!padDown) return;
+  const dx = e.clientX - padDown.x, dy = e.clientY - padDown.y;
+  padDown.moved += Math.abs(dx) + Math.abs(dy);
+  padDown.x = e.clientX; padDown.y = e.clientY;
+  moveBy(dx, dy); placeDot(e);
+});
+function endPad() {
+  if (!padDown) return;
+  if (padDown.moved < 6 && performance.now() - padDown.t < 300) leftClick();
+  padDown = null; pad.classList.remove('on');
+  const d = $('#padDot'); if (d) d.remove();
+}
+pad.addEventListener('pointerup', endPad);
+pad.addEventListener('pointercancel', endPad);
+function placeDot(e) {
+  const d = $('#padDot'); if (!d) return;
+  const r = pad.getBoundingClientRect();
+  d.style.left = (e.clientX - r.left) / pageScale + 'px';
+  d.style.top = (e.clientY - r.top) / pageScale + 'px';
+}
+let wheelAcc = 0;
+pad.addEventListener('wheel', e => {
+  e.preventDefault(); wheelAcc += e.deltaY;
+  while (Math.abs(wheelAcc) >= 40) { scrollBy(Math.sign(wheelAcc)); wheelAcc -= 40 * Math.sign(wheelAcc); }
+}, { passive: false });
+
+/* physical-style buttons: press and hold supported (hold LEFT + slide = drag) */
+function holdButton(el, onDown, onUp) {
+  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); el.classList.add('down'); onDown && onDown(); });
+  const up = () => { if (!el.classList.contains('down')) return; el.classList.remove('down'); onUp && onUp(); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+holdButton($('#bL'), null, leftClick);
+holdButton($('#bR'), null, rightClick);
+let repeat;
+holdButton($('#wU'), () => { scrollBy(-1); repeat = setInterval(() => scrollBy(-1), 120); }, () => clearInterval(repeat));
+holdButton($('#wD'), () => { scrollBy(1); repeat = setInterval(() => scrollBy(1), 120); }, () => clearInterval(repeat));
+const wm = $('#wM'); let wmY = null, wmMoved = 0;
+wm.addEventListener('pointerdown', e => { wm.setPointerCapture(e.pointerId); wm.classList.add('down'); wmY = e.clientY; wmMoved = 0; });
+wm.addEventListener('pointermove', e => {
+  if (wmY === null) return;
+  const d = (e.clientY - wmY) / pageScale;
+  if (Math.abs(d) >= 8) { scrollBy(Math.sign(d)); wmY = e.clientY; wmMoved++; }
+});
+wm.addEventListener('pointerup', () => { wm.classList.remove('down'); if (!wmMoved) { say('middle click'); ripple(false); } wmY = null; });
+
+/* screen side: zoom and pan only, never clicks */
+let pan = null;
+remote.addEventListener('pointerdown', e => {
+  if (e.target.closest('#bar')) return;
+  remote.setPointerCapture(e.pointerId); pan = { x: e.clientX, y: e.clientY };
+});
+remote.addEventListener('pointermove', e => {
+  if (!pan) return;
+  tx += (e.clientX - pan.x) / pageScale; ty += (e.clientY - pan.y) / pageScale;
+  pan.x = e.clientX; pan.y = e.clientY; applyView();
+});
+remote.addEventListener('pointerup', () => pan = null);
+remote.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = remote.getBoundingClientRect();
+  const fx = (e.clientX - r.left) / pageScale - ox, fy = (e.clientY - r.top) / pageScale - oy;
+  const ux = (fx - tx) / zoom, uy = (fy - ty) / zoom;
+  zoom = Math.min(3, Math.max(1, zoom * (1 - e.deltaY * 0.0015)));
+  tx = fx - ux * zoom; ty = fy - uy * zoom; applyView();
+}, { passive: false });
+remote.addEventListener('dblclick', () => { zoom = 1; applyView(); });
+
+/* bottom row */
+$('#tSw').addEventListener('click', () => { main.classList.toggle('left'); requestAnimationFrame(layout); });
+$('#tMore').addEventListener('click', () => { $('#bar').classList.toggle('on'); $('#tMore').classList.toggle('on'); });
+document.querySelectorAll('#bar button').forEach(b => b.addEventListener('click', () => {
+  say(b.dataset.say); $('#bar').classList.remove('on'); $('#tMore').classList.remove('on');
+}));
+function setKb(on) {
+  screenEl.classList.toggle('kb', on);
+  $('#hint').textContent = on ? 'phone keyboard open' : 'pinch = zoom · drag = pan';
+  setTimeout(layout, 240); layout();
+}
+$('#tKb').addEventListener('click', () => setKb(true));
+$('#kBack').addEventListener('click', () => setKb(false));
+
+/* shortcut keys */
+document.querySelectorAll('.k.mod').forEach(k => k.addEventListener('click', () => {
+  const m = k.dataset.mod; mods.has(m) ? mods.delete(m) : mods.add(m); k.classList.toggle('on');
+}));
+document.querySelectorAll('.k[data-k]').forEach(k => k.addEventListener('click', () => {
+  const name = [...mods, k.dataset.k].join('+'); say(name);
+  if (k.dataset.k === 'Enter') submitPrompt();
+  mods.clear(); document.querySelectorAll('.k.mod').forEach(x => x.classList.remove('on'));
+}));
+
+/* fake phone keyboard */
+const rows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const ime = $('#ime');
+ime.innerHTML = rows.map((r, i) =>
+  `<div class="imerow">${i === 2 ? '<div class="ik w" data-c="shift">⇧</div>' : ''}${[...r].map(c => `<div class="ik" data-c="${c}">${c}</div>`).join('')}${i === 2 ? '<div class="ik w" data-c="bs">⌫</div>' : ''}</div>`
+).join('') + '<div class="imerow"><div class="ik w" data-c="?123">?123</div><div class="ik w" data-c=",">,</div><div class="ik sp" data-c=" ">space</div><div class="ik w" data-c=".">.</div><div class="ik w" data-c="enter">⏎</div></div>';
+function typeChar(c) {
+  if (c === 'bs') { prompt.textContent = prompt.textContent.slice(0, -1); return; }
+  if (c === 'enter') { submitPrompt(); return; }
+  if (c === 'shift' || c === '?123') return;
+  prompt.textContent += c; term.scrollTop = term.scrollHeight;
+}
+function submitPrompt() {
+  const v = prompt.textContent.trim(); if (!v) return;
+  const line = prompt.parentElement;
+  line.insertAdjacentHTML('beforebegin', `<div>&gt; ${v.replace(/</g,'&lt;')}</div><div class="g">✓ Got it, continuing.</div>`);
+  prompt.textContent = ''; term.scrollTop = term.scrollHeight;
+}
+ime.addEventListener('click', e => { const k = e.target.closest('.ik'); if (k) typeChar(k.dataset.c); });
+document.addEventListener('keydown', e => {
+  if (!screenEl.classList.contains('kb')) return;
+  if (e.key === 'Backspace') typeChar('bs'); else if (e.key === 'Enter') typeChar('enter');
+  else if (e.key.length === 1) typeChar(e.key);
+});
+
+window.addEventListener('resize', () => { fitStage(); layout(); });
+fitStage(); layout();
+</script>
+</body>
+</html>

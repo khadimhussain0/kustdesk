@@ -7,6 +7,7 @@ import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
+import 'package:flutter_hbb/mobile/widgets/trackpad_panel.dart';
 import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
@@ -103,6 +104,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   final FocusNode _mobileFocusNode = FocusNode();
   final FocusNode _physicalFocusNode = FocusNode();
   var _showEdit = false; // use soft keyboard
+  bool _trackpadEnabled = kustTrackpadLayoutEnabled();
+  bool _trackpadOnLeft = kustTrackpadOnLeft();
+  bool _trackpadKeys = false;
 
   Worker? _waylandKeyboardGateWorker;
   bool _waylandKeyboardGateInitialized = false;
@@ -137,6 +141,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     });
     WakelockManager.enable(_uniqueKey);
     _physicalFocusNode.requestFocus();
+    if (_trackpadEnabled) {
+      _showBar = false;
+      kustApplyOrientation(true);
+    }
     HardwareKeyboard.instance.addHandler(_handleLocalKeyEvent);
     gFFI.inputModel.listenToMouse(true);
     gFFI.qualityMonitorModel.checkShowQualityMonitor(sessionId);
@@ -188,6 +196,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Future<void> dispose() async {
     HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
+    gFFI.canvasModel.mobileSidePanelWidth = 0;
+    kustApplyOrientation(false);
     // Close the session up-front. `gFFI.close()` below only calls `sessionClose`
     // after several awaits (canvas save, image update, the `enable_soft_keyboard`
     // platform call), so if the app is backgrounded while this page is disposing,
@@ -285,6 +295,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   void onSoftKeyboardChanged(bool visible) {
     if (!visible) {
+      _trackpadKeys = false;
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
       // [pi.version.isNotEmpty] -> check ready or not, avoid login without soft-keyboard
       if (gFFI.chatModel.chatWindowOverlayEntry == null &&
@@ -431,6 +442,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     if (!inputModel.keyboardInputAllowed) {
       return;
     }
+    if (KustKeys.tapCharIfModified(gFFI, char)) return;
     if (char == '\n') {
       char = 'VK_RETURN';
     } else if (char == ' ') {
@@ -492,7 +504,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final keyboardIsVisible =
         keyboardVisibilityController.isVisible && _showEdit;
-    final showActionButton = !_showBar || keyboardIsVisible || _showGestureHelp;
+    final showActionButton =
+        !_useTrackpad(MediaQuery.of(context).orientation) &&
+            (!_showBar || keyboardIsVisible || _showGestureHelp);
 
     return WillPopScope(
       onWillPop: () async {
@@ -564,6 +578,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   gFFI.canvasModel.updateViewStyle();
                                 });
                               }
+                              if (_useTrackpad(orientation)) {
+                                return _trackpadBody();
+                              }
+                              _syncSidePanelWidth(0);
                               return Container(
                                 color: MyTheme.canvasColor,
                                 child: inputModel.isPhysicalMouse.value
@@ -706,7 +724,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       !gFFI.canvasModel.cursorEmbedded &&
       !gFFI.inputModel.relativeMouseMode.value;
 
-  Widget getBodyForMobile() {
+  Widget getBodyForMobile({bool trackpad = false}) {
     return Container(
         color: MyTheme.canvasColor,
         child: Stack(children: () {
@@ -717,6 +735,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               right: 10,
               child: QualityMonitor(gFFI.qualityMonitorModel),
             ),
+            if (trackpad)
+              Builder(builder: (_) {
+                gFFI.cursorModel.keyHelpToolsVisibilityChanged(
+                    null, keyboardVisibilityController.isVisible && _showEdit);
+                return Offstage();
+              })
+            else
             Obx(() {
               final chatKeyboardRequested =
                   gFFI.chatModel.softKeyboardRequested.value;
@@ -759,7 +784,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           if (showCursorPaint) {
             paints.add(CursorPaint(widget.id));
           }
-          if (gFFI.ffiModel.touchMode) {
+          if (trackpad) {
+          } else if (gFFI.ffiModel.touchMode) {
             paints.add(FloatingMouse(
               ffi: gFFI,
             ));
@@ -770,6 +796,70 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           }
           return paints;
         }()));
+  }
+
+  bool _useTrackpad(Orientation orientation) =>
+      _trackpadEnabled && !isWebDesktop && orientation == Orientation.landscape;
+
+  Widget _trackpadBody() {
+    return LayoutBuilder(builder: (context, constraints) {
+      final panelWidth = kustTrackpadPanelWidth(constraints.maxWidth);
+      _syncSidePanelWidth(panelWidth);
+      final screen = Expanded(
+        child: Container(
+          color: MyTheme.canvasColor,
+          child: TrackpadViewGestures(
+              ffi: gFFI, child: getBodyForMobile(trackpad: true)),
+        ),
+      );
+      final panel = SizedBox(
+        width: panelWidth,
+        child: TrackpadPanel(
+          ffi: gFFI,
+          keysMode: _trackpadKeys,
+          toolbarVisible: _showBar,
+          onOpenKeyboard: () {
+            setState(() => _trackpadKeys = true);
+            openKeyboard();
+          },
+          onCloseKeyboard: _closeTrackpadKeyboard,
+          onSwapSide: () {
+            setState(() => _trackpadOnLeft = !_trackpadOnLeft);
+            kustSetTrackpadOnLeft(_trackpadOnLeft);
+          },
+          onToggleToolbar: () => setState(() => _showBar = !_showBar),
+        ),
+      );
+      return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _trackpadOnLeft ? [panel, screen] : [screen, panel]);
+    });
+  }
+
+  void _syncSidePanelWidth(double width) {
+    if (gFFI.canvasModel.mobileSidePanelWidth == width) return;
+    gFFI.canvasModel.mobileSidePanelWidth = width;
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => gFFI.canvasModel.updateViewStyle());
+  }
+
+  void _closeTrackpadKeyboard() {
+    setState(() {
+      _trackpadKeys = false;
+      _showEdit = false;
+    });
+    gFFI.invokeMethod("enable_soft_keyboard", false);
+    _mobileFocusNode.unfocus();
+    _physicalFocusNode.requestFocus();
+  }
+
+  void _toggleTrackpadLayout() {
+    setState(() {
+      _trackpadEnabled = !_trackpadEnabled;
+      _trackpadKeys = false;
+      _showBar = !_trackpadEnabled;
+    });
+    kustSetTrackpadLayoutEnabled(_trackpadEnabled);
   }
 
   Widget getBodyForDesktopWithListener() {
@@ -826,7 +916,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     final x = 120.0;
     final y = size.height;
     final mobileActionMenus = _getMobileActionMenus();
-    final menus = toolbarControls(context, id, gFFI);
+    final menus = [
+      ...toolbarControls(context, id, gFFI),
+      TTextMenu(
+        child: Text(_trackpadEnabled ? 'Classic layout' : 'Trackpad layout'),
+        onPressed: _toggleTrackpadLayout,
+      ),
+    ];
 
     final List<PopupMenuEntry<int>> more = [
       ...mobileActionMenus
