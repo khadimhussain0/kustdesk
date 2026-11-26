@@ -866,6 +866,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 ffi: gFFI,
                 toolbarVisible: _showBar,
                 onOpenKeyboard: () => setState(() => _trackpadKeys = true),
+                onDictate: () => kustDictate(gFFI),
                 onSwapSide: () {
                   setState(() => _trackpadOnLeft = !_trackpadOnLeft);
                   kustSetTrackpadOnLeft(_trackpadOnLeft);

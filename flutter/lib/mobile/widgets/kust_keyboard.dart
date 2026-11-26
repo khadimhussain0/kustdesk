@@ -6,9 +6,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/widgets/trackpad_panel.dart';
 import 'package:flutter_hbb/models/model.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
 
 const double kKustUprightKeyboardHeight = 368;
 const double kKustKeyboardMinWidth = 400;
@@ -27,6 +29,94 @@ Future<void> kustApplyUpright(bool upright) =>
     SystemChrome.setPreferredOrientations(upright
         ? [DeviceOrientation.portraitUp]
         : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+
+/// True while the phone is listening for voice typing.
+final ValueNotifier<bool> kustListening = ValueNotifier(false);
+
+/// True for a few seconds after dictation typed something, so the trackpad's
+/// mic button can offer Send (Enter) in its place.
+final ValueNotifier<bool> kustSendReady = ValueNotifier(false);
+Timer? _sendReadyTimer;
+
+void _setSendReady(bool ready) {
+  _sendReadyTimer?.cancel();
+  kustSendReady.value = ready;
+  if (ready) {
+    _sendReadyTimer =
+        Timer(const Duration(seconds: 6), () => kustSendReady.value = false);
+  }
+}
+
+/// Presses Enter on the PC to send what was just dictated.
+void kustSendEnter(FFI ffi) {
+  HapticFeedback.selectionClick();
+  _setSendReady(false);
+  KustKeys.tap(ffi, KustKeys.enter);
+  KustKeyboard.typed.value = '';
+}
+
+/// Listens with the phone's speech recognizer (no popup) and types the
+/// recognized text on the PC. Listening ends after a pause; calling this again
+/// while listening finishes early. Used by both mic buttons.
+Future<void> kustDictate(FFI ffi) async {
+  if (kustListening.value) {
+    HapticFeedback.selectionClick();
+    platformFFI.invokeMethod('kust_dictate_stop');
+    return;
+  }
+  if (!ffi.inputModel.keyboardInputAllowed) return;
+  HapticFeedback.selectionClick();
+  _setSendReady(false);
+  kustListening.value = true;
+  String? text;
+  try {
+    text = await platformFFI.invokeMethodWithResult<String>('kust_dictate');
+  } on PlatformException catch (e) {
+    showToast(e.code == 'permission'
+        ? 'Allow microphone access to use voice typing'
+        : (e.message ?? 'Voice typing failed'));
+    return;
+  } finally {
+    kustListening.value = false;
+  }
+  if (text == null || text.trim().isEmpty) return;
+  var t = text.trim();
+  final prev = KustKeyboard.typed.value;
+  if (prev.isNotEmpty && !prev.endsWith(' ')) t = ' $t';
+  bind.sessionInputString(sessionId: ffi.sessionId, value: t);
+  KustKeyboard.typed.value = prev + t;
+  _setSendReady(true);
+}
+
+/// Mic icon that shows a spinning red ring while listening.
+class KustMicIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  const KustMicIcon(
+      {Key? key, this.size = 20, this.color = const Color(0xFFCFD3D8)})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: kustListening,
+      builder: (_, listening, __) {
+        if (!listening) return Icon(Icons.mic, size: size, color: color);
+        const red = Color(0xFFFF5A5F);
+        return SizedBox(
+          width: size + 8,
+          height: size + 8,
+          child: Stack(alignment: Alignment.center, children: [
+            const SizedBox.expand(
+                child: CircularProgressIndicator(strokeWidth: 2, color: red)),
+            Icon(Icons.mic, size: size - 4, color: red),
+          ]),
+        );
+      },
+    );
+  }
+}
 
 enum _Layer { abc, sym, sym2 }
 
@@ -138,6 +228,8 @@ class _KustKeyboardState extends State<KustKeyboard> {
       KustKeys.tap(_ffi, KustKeys.meta);
     }
   }
+
+  Future<void> _dictate() => kustDictate(_ffi);
 
   void _setLayer(_Layer layer) {
     HapticFeedback.selectionClick();
@@ -362,8 +454,10 @@ class _KustKeyboardState extends State<KustKeyboard> {
         height: kKustUprightKeyboardHeight,
         color: _kBg,
         child: Column(children: [
-          const SizedBox(
-              height: 40, child: _TypedLine(fontSize: 14, borderTop: true)),
+          SizedBox(
+              height: 40,
+              child: _TypedLine(
+                  fontSize: 14, borderTop: true, onMic: _dictate)),
           _chips(),
           Expanded(
             child: Padding(
@@ -378,7 +472,8 @@ class _KustKeyboardState extends State<KustKeyboard> {
       color: _kBg,
       child: Column(children: [
         _chips(),
-        const SizedBox(height: 30, child: _TypedLine(fontSize: 13)),
+        SizedBox(
+            height: 34, child: _TypedLine(fontSize: 13, onMic: _dictate)),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(3, 6, 3, 6),
@@ -488,8 +583,10 @@ class _GKeyState extends State<_GKey> {
 class _TypedLine extends StatelessWidget {
   final double fontSize;
   final bool borderTop;
+  final VoidCallback onMic;
 
-  const _TypedLine({required this.fontSize, this.borderTop = false});
+  const _TypedLine(
+      {required this.fontSize, required this.onMic, this.borderTop = false});
 
   @override
   Widget build(BuildContext context) {
@@ -500,7 +597,7 @@ class _TypedLine extends StatelessWidget {
         border: Border(
             top: borderTop ? line : BorderSide.none, bottom: line),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.only(left: 10),
       child: Row(children: [
         const Icon(Icons.edit, size: 14, color: Color(0xFF6AA8FF)),
         const SizedBox(width: 8),
@@ -529,6 +626,18 @@ class _TypedLine extends StatelessWidget {
               },
             );
           }),
+        ),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onMic,
+            child: const SizedBox(
+              width: 46,
+              height: double.infinity,
+              child: Center(
+                  child: KustMicIcon(size: 20, color: Color(0xFF8AB4F8))),
+            ),
+          ),
         ),
       ]),
     );

@@ -294,6 +294,11 @@ class MainActivity : FlutterActivity() {
                     KustSounds.play(applicationContext, call.arguments as? String ?: "")
                     result.success(true)
                 }
+                "kust_dictate" -> KustDictation.start(this@MainActivity, result)
+                "kust_dictate_stop" -> {
+                    KustDictation.stop()
+                    result.success(true)
+                }
                 "init_service" -> {
                     Intent(activity, MainService::class.java).also {
                         bindService(it, serviceConnection, Context.BIND_AUTO_CREATE)

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/mobile/widgets/kust_keyboard.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -206,6 +207,7 @@ class TrackpadPanel extends StatelessWidget {
   final FFI ffi;
   final bool toolbarVisible;
   final VoidCallback onOpenKeyboard;
+  final VoidCallback onDictate;
   final VoidCallback onSwapSide;
   final VoidCallback onToggleToolbar;
 
@@ -214,6 +216,7 @@ class TrackpadPanel extends StatelessWidget {
     required this.ffi,
     required this.toolbarVisible,
     required this.onOpenKeyboard,
+    required this.onDictate,
     required this.onSwapSide,
     required this.onToggleToolbar,
   }) : super(key: key);
@@ -233,6 +236,32 @@ class TrackpadPanel extends StatelessWidget {
                 child: Row(children: [
                   _ToolButton(icon: Icons.keyboard, onTap: onOpenKeyboard),
                   const SizedBox(width: 5),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: kustSendReady,
+                    builder: (_, sendReady, __) => sendReady
+                        ? _ToolButton(
+                            icon: Icons.keyboard_return,
+                            onTap: () => kustSendEnter(ffi),
+                            active: true,
+                            child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.keyboard_return,
+                                      size: 17, color: Colors.white),
+                                  SizedBox(width: 4),
+                                  Text('Send',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600)),
+                                ]),
+                          )
+                        : _ToolButton(
+                            icon: Icons.mic,
+                            onTap: onDictate,
+                            child: const KustMicIcon()),
+                  ),
+                  const SizedBox(width: 5),
                   _ToolButton(icon: Icons.swap_horiz, onTap: onSwapSide),
                   const SizedBox(width: 5),
                   _ToolButton(
@@ -250,9 +279,13 @@ class _ToolButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final bool active;
+  final Widget? child;
 
   const _ToolButton(
-      {required this.icon, required this.onTap, this.active = false});
+      {required this.icon,
+      required this.onTap,
+      this.active = false,
+      this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -267,7 +300,7 @@ class _ToolButton extends StatelessWidget {
         child: InkWell(
           customBorder: shape,
           onTap: onTap,
-          child: Center(child: Icon(icon, size: 20, color: _kText)),
+          child: Center(child: child ?? Icon(icon, size: 20, color: _kText)),
         ),
       ),
     );
