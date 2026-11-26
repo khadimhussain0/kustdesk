@@ -973,8 +973,9 @@ _connectDialog(
   final errUsername = ''.obs;
   var rememberPassword = false;
   if (passwordController != null) {
-    rememberPassword =
-        await bind.sessionGetRemember(sessionId: sessionId) ?? false;
+    // Kustdesk: remember by default; in landscape the phone keyboard hides
+    // this checkbox, so users never got the chance to tick it.
+    rememberPassword = true;
   }
   if (osUsernameController != null) {
     osUsernameController.addListener(() {

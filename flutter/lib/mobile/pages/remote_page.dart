@@ -516,6 +516,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
     return WillPopScope(
       onWillPop: () async {
+        if (_trackpadEnabled && _trackpadKeys) {
+          _exitKustKeyboard();
+          return false;
+        }
         clientClose(sessionId, gFFI);
         return false;
       },
@@ -794,15 +798,17 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           if (showCursorPaint) {
             paints.add(CursorPaint(widget.id));
           }
-          if (trackpad) {
-          } else if (gFFI.ffiModel.touchMode) {
-            paints.add(FloatingMouse(
-              ffi: gFFI,
-            ));
-          } else {
-            paints.add(FloatingMouseWidgets(
-              ffi: gFFI,
-            ));
+          // The trackpad layout replaces RustDesk's floating mouse widgets.
+          if (!trackpad) {
+            if (gFFI.ffiModel.touchMode) {
+              paints.add(FloatingMouse(
+                ffi: gFFI,
+              ));
+            } else {
+              paints.add(FloatingMouseWidgets(
+                ffi: gFFI,
+              ));
+            }
           }
           return paints;
         }()));
@@ -840,10 +846,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           _trackpadFraction =
               kustTrackpadPanelWidth(rowWidth, w / rowWidth) / rowWidth;
         }),
-        onDragEnd: () => _onDividerSettled(save: true),
+        onDragEnd: _onDividerSettled,
         onDoubleTap: () {
           setState(() => _trackpadFraction = null);
-          _onDividerSettled(save: true);
+          _onDividerSettled();
         },
       );
       final screen = Expanded(
@@ -933,9 +939,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         .addPostFrameCallback((_) => gFFI.canvasModel.updateViewStyle());
   }
 
-  void _onDividerSettled({required bool save}) {
+  void _onDividerSettled() {
     _draggingDivider = false;
-    if (save) kustSetTrackpadFraction(_trackpadFraction);
+    kustSetTrackpadFraction(_trackpadFraction);
     WidgetsBinding.instance
         .addPostFrameCallback((_) => gFFI.canvasModel.updateViewStyle());
   }

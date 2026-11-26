@@ -186,8 +186,8 @@ class _KustKeyboardState extends State<KustKeyboard> {
     _backspace();
     _repeat?.cancel();
     _repeat = Timer(const Duration(milliseconds: 400), () {
-      _repeat = Timer.periodic(
-          const Duration(milliseconds: 70), (_) => _backspace());
+      _repeat =
+          Timer.periodic(const Duration(milliseconds: 70), (_) => _backspace());
     });
   }
 
@@ -244,12 +244,9 @@ class _KustKeyboardState extends State<KustKeyboard> {
       bool active = false,
       bool rotate = false,
       VoidCallback? onLongPress}) {
-    final bg = active
-        ? _kAccent
-        : (rotate ? const Color(0xFF2D3A52) : _kChip);
-    final edge = active
-        ? _kAccent
-        : (rotate ? const Color(0xFF3C5D92) : _kChipEdge);
+    final bg = active ? _kAccent : (rotate ? const Color(0xFF2D3A52) : _kChip);
+    final edge =
+        active ? _kAccent : (rotate ? const Color(0xFF3C5D92) : _kChipEdge);
     final shape = RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(7), side: BorderSide(color: edge));
     return Expanded(
@@ -357,11 +354,7 @@ class _KustKeyboardState extends State<KustKeyboard> {
             labelColor: const Color(0xFF9AA0A6),
             onTap: () => _char(' ')),
         _GKey(label: '.', special: true, onTap: () => _char('.')),
-        _GKey(
-            icon: Icons.keyboard_return,
-            flex: 3,
-            enter: true,
-            onTap: _enter),
+        _GKey(icon: Icons.keyboard_return, flex: 3, enter: true, onTap: _enter),
       ]);
 
   Widget _backspaceKey() => _GKey(
@@ -456,8 +449,8 @@ class _KustKeyboardState extends State<KustKeyboard> {
         child: Column(children: [
           SizedBox(
               height: 40,
-              child: _TypedLine(
-                  fontSize: 14, borderTop: true, onMic: _dictate)),
+              child:
+                  _TypedLine(fontSize: 14, borderTop: true, onMic: _dictate)),
           _chips(),
           Expanded(
             child: Padding(
@@ -472,8 +465,7 @@ class _KustKeyboardState extends State<KustKeyboard> {
       color: _kBg,
       child: Column(children: [
         _chips(),
-        SizedBox(
-            height: 34, child: _TypedLine(fontSize: 13, onMic: _dictate)),
+        SizedBox(height: 34, child: _TypedLine(fontSize: 13, onMic: _dictate)),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(3, 6, 3, 6),
@@ -529,9 +521,7 @@ class _GKeyState extends State<_GKey> {
   Widget build(BuildContext context) {
     Color bg = widget.enter
         ? _kEnter
-        : (widget.active
-            ? _kEnter
-            : (widget.special ? _kKeySpecial : _kKey));
+        : (widget.active ? _kEnter : (widget.special ? _kKeySpecial : _kKey));
     if (_pressed) bg = Color.lerp(bg, Colors.white, 0.18)!;
     final fg = (widget.enter || widget.active)
         ? const Color(0xFF202124)
@@ -594,8 +584,7 @@ class _TypedLine extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: _kStrip,
-        border: Border(
-            top: borderTop ? line : BorderSide.none, bottom: line),
+        border: Border(top: borderTop ? line : BorderSide.none, bottom: line),
       ),
       padding: const EdgeInsets.only(left: 10),
       child: Row(children: [

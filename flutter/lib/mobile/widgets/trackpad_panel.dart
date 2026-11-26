@@ -1,13 +1,12 @@
 // Kustdesk: landscape side panel with a laptop-style trackpad, physical-style
-// mouse buttons and a shortcut-key page, plus zoom/pan-only gestures for the
-// remote screen area. Uses only existing InputModel/CursorModel/CanvasModel
-// calls, so the controlled PC runs stock RustDesk.
+// mouse buttons, the auto-sizing divider, real-key sending (KustKeys) and
+// zoom/pan-only gestures for the remote screen area. Uses only existing
+// InputModel/CursorModel/CanvasModel calls, so the PC runs stock RustDesk.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
-import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/widgets/kust_keyboard.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
@@ -128,11 +127,8 @@ void _clickSound(FFI ffi) {
 /// legacy `inputKey` path types letters as text, which breaks shortcuts.
 class KustKeys {
   static const int ctrl = 0xE0, shift = 0xE1, alt = 0xE2, meta = 0xE3;
-  static const int esc = 0x29, tab = 0x2B, del = 0x4C, enter = 0x28;
-  static const int backspace = 0x2A;
+  static const int esc = 0x29, tab = 0x2B, enter = 0x28, backspace = 0x2A;
   static const int right = 0x4F, left = 0x50, down = 0x51, up = 0x52;
-  static const int home = 0x4A, end = 0x4D, pgUp = 0x4B, pgDn = 0x4E;
-  static const int f1 = 0x3A;
   static const int keyA = 0x04, keyC = 0x06, keyV = 0x19, keyZ = 0x1D;
   static const _gap = Duration(milliseconds: 20);
 
@@ -227,50 +223,49 @@ class TrackpadPanel extends StatelessWidget {
       color: _kPanelBg,
       padding: const EdgeInsets.all(6),
       child: Column(children: [
-              Expanded(child: _Trackpad(ffi: ffi)),
-              const SizedBox(height: 5),
-              SizedBox(height: 74, child: _MouseButtons(ffi: ffi)),
-              const SizedBox(height: 5),
-              SizedBox(
-                height: 36,
-                child: Row(children: [
-                  _ToolButton(icon: Icons.keyboard, onTap: onOpenKeyboard),
-                  const SizedBox(width: 5),
-                  ValueListenableBuilder<bool>(
-                    valueListenable: kustSendReady,
-                    builder: (_, sendReady, __) => sendReady
-                        ? _ToolButton(
-                            icon: Icons.keyboard_return,
-                            onTap: () => kustSendEnter(ffi),
-                            active: true,
-                            child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.keyboard_return,
-                                      size: 17, color: Colors.white),
-                                  SizedBox(width: 4),
-                                  Text('Send',
-                                      style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600)),
-                                ]),
-                          )
-                        : _ToolButton(
-                            icon: Icons.mic,
-                            onTap: onDictate,
-                            child: const KustMicIcon()),
-                  ),
-                  const SizedBox(width: 5),
-                  _ToolButton(icon: Icons.swap_horiz, onTap: onSwapSide),
-                  const SizedBox(width: 5),
-                  _ToolButton(
-                      icon: Icons.more_horiz,
-                      onTap: onToggleToolbar,
-                      active: toolbarVisible),
-                ]),
-              ),
-            ]),
+        Expanded(child: _Trackpad(ffi: ffi)),
+        const SizedBox(height: 5),
+        SizedBox(height: 74, child: _MouseButtons(ffi: ffi)),
+        const SizedBox(height: 5),
+        SizedBox(
+          height: 36,
+          child: Row(children: [
+            _ToolButton(icon: Icons.keyboard, onTap: onOpenKeyboard),
+            const SizedBox(width: 5),
+            ValueListenableBuilder<bool>(
+              valueListenable: kustSendReady,
+              builder: (_, sendReady, __) => sendReady
+                  ? _ToolButton(
+                      icon: Icons.keyboard_return,
+                      onTap: () => kustSendEnter(ffi),
+                      active: true,
+                      child:
+                          const Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.keyboard_return,
+                            size: 17, color: Colors.white),
+                        SizedBox(width: 4),
+                        Text('Send',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600)),
+                      ]),
+                    )
+                  : _ToolButton(
+                      icon: Icons.mic,
+                      onTap: onDictate,
+                      child: const KustMicIcon()),
+            ),
+            const SizedBox(width: 5),
+            _ToolButton(icon: Icons.swap_horiz, onTap: onSwapSide),
+            const SizedBox(width: 5),
+            _ToolButton(
+                icon: Icons.more_horiz,
+                onTap: onToggleToolbar,
+                active: toolbarVisible),
+          ]),
+        ),
+      ]),
     );
   }
 }
@@ -554,7 +549,10 @@ class _MouseButtonsState extends State<_MouseButtons> {
 }
 
 const TextStyle _btnLabel = TextStyle(
-    color: _kText, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .6);
+    color: _kText,
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    letterSpacing: .6);
 
 class _HoldButton extends StatefulWidget {
   final VoidCallback onDown;
@@ -681,7 +679,8 @@ class _WheelStripState extends State<_WheelStrip> {
 class _RidgePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF2A2F38));
+    canvas.drawRect(
+        Offset.zero & size, Paint()..color = const Color(0xFF2A2F38));
     final ridge = Paint()..color = const Color(0xFF3A404B);
     for (double y = 2; y < size.height; y += 5) {
       canvas.drawRect(Rect.fromLTWH(0, y, size.width, 2), ridge);
