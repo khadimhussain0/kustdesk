@@ -43,8 +43,74 @@ Future<void> kustApplyOrientation(bool landscape) =>
         ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
         : []);
 
-double kustTrackpadPanelWidth(double rowWidth) =>
-    (rowWidth * 0.3).clamp(200.0, 340.0);
+const String kOptionKustTrackpadFraction = 'kust-trackpad-fraction';
+const double kKustDividerWidth = 14;
+const double _kMinPanelWidth = 180;
+
+/// Saved panel share of the row width, or null for automatic.
+double? kustTrackpadFraction() {
+  final v = double.tryParse(
+      bind.mainGetLocalOption(key: kOptionKustTrackpadFraction));
+  return (v == null || v <= 0 || v >= 1) ? null : v;
+}
+
+Future<void> kustSetTrackpadFraction(double? fraction) =>
+    bind.mainSetLocalOption(
+        key: kOptionKustTrackpadFraction,
+        value: fraction == null ? '' : fraction.toStringAsFixed(3));
+
+double kustTrackpadPanelWidth(double rowWidth, double fraction) =>
+    (rowWidth * fraction).clamp(_kMinPanelWidth, rowWidth * 0.5);
+
+/// Panel share that makes the screen area match the PC screen's shape, so the
+/// picture has no black bars and the trackpad gets all the leftover width.
+double kustAutoFraction(
+    double rowWidth, double rowHeight, int displayW, int displayH) {
+  if (rowWidth <= 0 || rowHeight <= 0 || displayW <= 0 || displayH <= 0) {
+    return 0.3;
+  }
+  final screenWidth = rowHeight * displayW / displayH;
+  final panel = rowWidth - kKustDividerWidth - screenWidth;
+  return kustTrackpadPanelWidth(rowWidth, panel / rowWidth) / rowWidth;
+}
+
+/// Draggable bar between the PC screen and the panel. Drag to resize,
+/// double-tap to go back to automatic sizing.
+class KustDivider extends StatelessWidget {
+  final ValueChanged<double> onDrag;
+  final VoidCallback onDragEnd;
+  final VoidCallback onDoubleTap;
+
+  const KustDivider(
+      {Key? key,
+      required this.onDrag,
+      required this.onDragEnd,
+      required this.onDoubleTap})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragUpdate: (d) => onDrag(d.delta.dx),
+      onHorizontalDragEnd: (_) => onDragEnd(),
+      onDoubleTap: onDoubleTap,
+      child: Container(
+        width: kKustDividerWidth,
+        color: const Color(0xFF0E1013),
+        alignment: Alignment.center,
+        child: Container(
+          width: 4,
+          height: 44,
+          decoration: BoxDecoration(
+            color: const Color(0xFF4A5160),
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Plays a bundled mouse sound on Android: 'down', 'up', 'tick' or 'preload'.
 void _sound(FFI ffi, String name) {

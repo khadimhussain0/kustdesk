@@ -4,7 +4,7 @@ A RustDesk 1.5.3 Android client with a landscape trackpad layout. The PC keeps s
 
 ## What it adds
 
-- Landscape layout: PC screen on 70%, trackpad panel on 30% (swappable left/right).
+- Landscape layout: PC screen beside a trackpad panel (swappable left/right). The divider sizes itself to each PC screen's shape so there are no black bars; drag it to set your own split, double-tap it to return to automatic.
 - Trackpad: slide to move, tap to click, two fingers to scroll or right-click.
 - LEFT / wheel / RIGHT buttons that press and release like a real mouse, with click and wheel-tick sounds.
 - Keyboard mode: phone keyboard plus Ctrl, Alt, Shift, Win, Esc, Tab, Del, Enter, arrows, F1–F12 and Ctrl+C/V/Z/A, sent as real key presses.

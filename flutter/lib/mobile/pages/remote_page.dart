@@ -107,6 +107,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   bool _trackpadEnabled = kustTrackpadLayoutEnabled();
   bool _trackpadOnLeft = kustTrackpadOnLeft();
   bool _trackpadKeys = false;
+  double? _trackpadFraction = kustTrackpadFraction();
+  bool _draggingDivider = false;
 
   Worker? _waylandKeyboardGateWorker;
   bool _waylandKeyboardGateInitialized = false;
@@ -803,8 +805,31 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   Widget _trackpadBody() {
     return LayoutBuilder(builder: (context, constraints) {
-      final panelWidth = kustTrackpadPanelWidth(constraints.maxWidth);
-      _syncSidePanelWidth(panelWidth);
+      // Rebuild when the PC's display info arrives or changes.
+      Provider.of<FfiModel>(context);
+      final rowWidth = constraints.maxWidth;
+      final media = MediaQuery.of(context);
+      final rowHeight =
+          media.size.height - media.padding.top - media.padding.bottom;
+      final fraction = _trackpadFraction ??
+          kustAutoFraction(rowWidth, rowHeight,
+              gFFI.canvasModel.getDisplayWidth(),
+              gFFI.canvasModel.getDisplayHeight());
+      final panelWidth = kustTrackpadPanelWidth(rowWidth, fraction);
+      _syncSidePanelWidth(panelWidth + kKustDividerWidth);
+      final divider = KustDivider(
+        onDrag: (dx) => setState(() {
+          _draggingDivider = true;
+          final w = panelWidth + (_trackpadOnLeft ? dx : -dx);
+          _trackpadFraction =
+              kustTrackpadPanelWidth(rowWidth, w / rowWidth) / rowWidth;
+        }),
+        onDragEnd: () => _onDividerSettled(save: true),
+        onDoubleTap: () {
+          setState(() => _trackpadFraction = null);
+          _onDividerSettled(save: true);
+        },
+      );
       final screen = Expanded(
         child: Container(
           color: MyTheme.canvasColor,
@@ -832,13 +857,23 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       );
       return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: _trackpadOnLeft ? [panel, screen] : [screen, panel]);
+          children: _trackpadOnLeft
+              ? [panel, divider, screen]
+              : [screen, divider, panel]);
     });
   }
 
   void _syncSidePanelWidth(double width) {
     if (gFFI.canvasModel.mobileSidePanelWidth == width) return;
     gFFI.canvasModel.mobileSidePanelWidth = width;
+    if (_draggingDivider) return;
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => gFFI.canvasModel.updateViewStyle());
+  }
+
+  void _onDividerSettled({required bool save}) {
+    _draggingDivider = false;
+    if (save) kustSetTrackpadFraction(_trackpadFraction);
     WidgetsBinding.instance
         .addPostFrameCallback((_) => gFFI.canvasModel.updateViewStyle());
   }
