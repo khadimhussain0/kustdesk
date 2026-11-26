@@ -2248,6 +2248,8 @@ class CanvasModel with ChangeNotifier {
   Size _size = Size.zero;
   // Kustdesk: width of the trackpad side panel, taken out of the mobile canvas.
   double mobileSidePanelWidth = 0;
+  // Kustdesk: height of the upright keyboard under the canvas.
+  double mobileBottomPanelHeight = 0;
   // the tabbar over the image
   // double tabBarHeight = 0.0;
   // the window border's width
@@ -2348,6 +2350,7 @@ class CanvasModel with ChangeNotifier {
       // Account for horizontal safe area insets on both orientations.
       w = w - mediaData.padding.left - mediaData.padding.right;
       w = w - mobileSidePanelWidth;
+      h = h - mobileBottomPanelHeight;
       // Vertically, subtract the bottom keyboard inset (viewInsets.bottom) and any
       // bottom overlay (e.g. key-help tools) so the canvas is not covered.
       h = h -

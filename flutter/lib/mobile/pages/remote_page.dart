@@ -8,6 +8,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
 import 'package:flutter_hbb/mobile/widgets/trackpad_panel.dart';
+import 'package:flutter_hbb/mobile/widgets/kust_keyboard.dart';
 import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
@@ -107,6 +108,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   bool _trackpadEnabled = kustTrackpadLayoutEnabled();
   bool _trackpadOnLeft = kustTrackpadOnLeft();
   bool _trackpadKeys = false;
+  bool _kustUpright = false;
   double? _trackpadFraction = kustTrackpadFraction();
   bool _draggingDivider = false;
 
@@ -199,6 +201,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
     gFFI.canvasModel.mobileSidePanelWidth = 0;
+    gFFI.canvasModel.mobileBottomPanelHeight = 0;
+    KustKeyboard.typed.value = '';
     kustApplyOrientation(false);
     // Close the session up-front. `gFFI.close()` below only calls `sessionClose`
     // after several awaits (canvas save, image update, the `enable_soft_keyboard`
@@ -297,7 +301,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   void onSoftKeyboardChanged(bool visible) {
     if (!visible) {
-      _trackpadKeys = false;
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
       // [pi.version.isNotEmpty] -> check ready or not, avoid login without soft-keyboard
       if (gFFI.chatModel.chatWindowOverlayEntry == null &&
@@ -508,6 +511,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         keyboardVisibilityController.isVisible && _showEdit;
     final showActionButton =
         !_useTrackpad(MediaQuery.of(context).orientation) &&
+            !_kustUprightActive &&
             (!_showBar || keyboardIsVisible || _showGestureHelp);
 
     return WillPopScope(
@@ -579,6 +583,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   _currentOrientation = orientation;
                                   gFFI.canvasModel.updateViewStyle();
                                 });
+                              }
+                              if (_kustUprightActive &&
+                                  orientation == Orientation.portrait) {
+                                return _uprightKeyboardBody();
                               }
                               if (_useTrackpad(orientation)) {
                                 return _trackpadBody();
@@ -815,8 +823,16 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           kustAutoFraction(rowWidth, rowHeight,
               gFFI.canvasModel.getDisplayWidth(),
               gFFI.canvasModel.getDisplayHeight());
-      final panelWidth = kustTrackpadPanelWidth(rowWidth, fraction);
-      _syncSidePanelWidth(panelWidth + kKustDividerWidth);
+      final trackpadWidth = kustTrackpadPanelWidth(rowWidth, fraction);
+      // The keyboard needs about 400 units; the divider hides while typing.
+      var keyboardWidth = trackpadWidth + kKustDividerWidth;
+      if (keyboardWidth < kKustKeyboardMinWidth) {
+        keyboardWidth = kKustKeyboardMinWidth;
+      }
+      if (keyboardWidth > rowWidth * 0.55) keyboardWidth = rowWidth * 0.55;
+      final panelWidth = _trackpadKeys ? keyboardWidth : trackpadWidth;
+      _syncSidePanelWidth(
+          _trackpadKeys ? panelWidth : panelWidth + kKustDividerWidth);
       final divider = KustDivider(
         onDrag: (dx) => setState(() {
           _draggingDivider = true;
@@ -839,33 +855,78 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       );
       final panel = SizedBox(
         width: panelWidth,
-        child: TrackpadPanel(
-          ffi: gFFI,
-          keysMode: _trackpadKeys,
-          toolbarVisible: _showBar,
-          onOpenKeyboard: () {
-            setState(() => _trackpadKeys = true);
-            openKeyboard();
-          },
-          onCloseKeyboard: _closeTrackpadKeyboard,
-          onSwapSide: () {
-            setState(() => _trackpadOnLeft = !_trackpadOnLeft);
-            kustSetTrackpadOnLeft(_trackpadOnLeft);
-          },
-          onToggleToolbar: () => setState(() => _showBar = !_showBar),
-        ),
+        child: _trackpadKeys
+            ? KustKeyboard(
+                ffi: gFFI,
+                upright: false,
+                onMouse: _exitKustKeyboard,
+                onRotate: _toggleKustUpright,
+              )
+            : TrackpadPanel(
+                ffi: gFFI,
+                toolbarVisible: _showBar,
+                onOpenKeyboard: () => setState(() => _trackpadKeys = true),
+                onSwapSide: () {
+                  setState(() => _trackpadOnLeft = !_trackpadOnLeft);
+                  kustSetTrackpadOnLeft(_trackpadOnLeft);
+                },
+                onToggleToolbar: () => setState(() => _showBar = !_showBar),
+              ),
       );
+      final middle = _trackpadKeys ? <Widget>[] : <Widget>[divider];
       return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: _trackpadOnLeft
-              ? [panel, divider, screen]
-              : [screen, divider, panel]);
+              ? [panel, ...middle, screen]
+              : [screen, ...middle, panel]);
     });
   }
 
-  void _syncSidePanelWidth(double width) {
-    if (gFFI.canvasModel.mobileSidePanelWidth == width) return;
-    gFFI.canvasModel.mobileSidePanelWidth = width;
+  bool get _kustUprightActive =>
+      _trackpadEnabled && _trackpadKeys && _kustUpright;
+
+  /// Upright phone while typing: PC screen on top, keyboard underneath.
+  Widget _uprightKeyboardBody() {
+    _syncSidePanelWidth(0, bottom: kKustUprightKeyboardHeight);
+    return Column(children: [
+      Expanded(
+        child: Container(
+          color: MyTheme.canvasColor,
+          child: TrackpadViewGestures(
+              ffi: gFFI, child: getBodyForMobile(trackpad: true)),
+        ),
+      ),
+      KustKeyboard(
+        ffi: gFFI,
+        upright: true,
+        onMouse: _exitKustKeyboard,
+        onRotate: _toggleKustUpright,
+      ),
+    ]);
+  }
+
+  void _toggleKustUpright() {
+    setState(() => _kustUpright = !_kustUpright);
+    kustApplyUpright(_kustUpright);
+  }
+
+  void _exitKustKeyboard() {
+    final wasUpright = _kustUpright;
+    setState(() {
+      _trackpadKeys = false;
+      _kustUpright = false;
+    });
+    KustKeyboard.typed.value = '';
+    if (wasUpright) kustApplyUpright(false);
+  }
+
+  void _syncSidePanelWidth(double width, {double bottom = 0}) {
+    final c = gFFI.canvasModel;
+    if (c.mobileSidePanelWidth == width && c.mobileBottomPanelHeight == bottom) {
+      return;
+    }
+    c.mobileSidePanelWidth = width;
+    c.mobileBottomPanelHeight = bottom;
     if (_draggingDivider) return;
     WidgetsBinding.instance
         .addPostFrameCallback((_) => gFFI.canvasModel.updateViewStyle());
@@ -878,20 +939,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         .addPostFrameCallback((_) => gFFI.canvasModel.updateViewStyle());
   }
 
-  void _closeTrackpadKeyboard() {
-    setState(() {
-      _trackpadKeys = false;
-      _showEdit = false;
-    });
-    gFFI.invokeMethod("enable_soft_keyboard", false);
-    _mobileFocusNode.unfocus();
-    _physicalFocusNode.requestFocus();
-  }
-
   void _toggleTrackpadLayout() {
     setState(() {
       _trackpadEnabled = !_trackpadEnabled;
       _trackpadKeys = false;
+      _kustUpright = false;
       _showBar = !_trackpadEnabled;
     });
     kustSetTrackpadLayoutEnabled(_trackpadEnabled);

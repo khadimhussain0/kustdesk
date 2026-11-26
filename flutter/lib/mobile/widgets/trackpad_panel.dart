@@ -128,6 +128,7 @@ void _clickSound(FFI ffi) {
 class KustKeys {
   static const int ctrl = 0xE0, shift = 0xE1, alt = 0xE2, meta = 0xE3;
   static const int esc = 0x29, tab = 0x2B, del = 0x4C, enter = 0x28;
+  static const int backspace = 0x2A;
   static const int right = 0x4F, left = 0x50, down = 0x51, up = 0x52;
   static const int home = 0x4A, end = 0x4D, pgUp = 0x4B, pgDn = 0x4E;
   static const int f1 = 0x3A;
@@ -203,20 +204,16 @@ class KustKeys {
 
 class TrackpadPanel extends StatelessWidget {
   final FFI ffi;
-  final bool keysMode;
   final bool toolbarVisible;
   final VoidCallback onOpenKeyboard;
-  final VoidCallback onCloseKeyboard;
   final VoidCallback onSwapSide;
   final VoidCallback onToggleToolbar;
 
   const TrackpadPanel({
     Key? key,
     required this.ffi,
-    required this.keysMode,
     required this.toolbarVisible,
     required this.onOpenKeyboard,
-    required this.onCloseKeyboard,
     required this.onSwapSide,
     required this.onToggleToolbar,
   }) : super(key: key);
@@ -226,9 +223,7 @@ class TrackpadPanel extends StatelessWidget {
     return Container(
       color: _kPanelBg,
       padding: const EdgeInsets.all(6),
-      child: keysMode
-          ? _ShortcutKeys(ffi: ffi, onBack: onCloseKeyboard)
-          : Column(children: [
+      child: Column(children: [
               Expanded(child: _Trackpad(ffi: ffi)),
               const SizedBox(height: 5),
               SizedBox(height: 74, child: _MouseButtons(ffi: ffi)),
@@ -662,174 +657,6 @@ class _RidgePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// Keys a phone keyboard lacks, sent as real key presses. Ctrl/Alt/Shift
-/// hold for the next key (tap again to cancel); Win opens Start on tap and
-/// holds for a combo on long-press.
-class _ShortcutKeys extends StatefulWidget {
-  final FFI ffi;
-  final VoidCallback onBack;
-
-  const _ShortcutKeys({required this.ffi, required this.onBack});
-
-  @override
-  State<_ShortcutKeys> createState() => _ShortcutKeysState();
-}
-
-class _ShortcutKeysState extends State<_ShortcutKeys> {
-  bool _fn = false;
-
-  FFI get _ffi => widget.ffi;
-  bool get _isMac => _ffi.ffiModel.pi.platform == kPeerPlatformMacOS;
-
-  @override
-  void initState() {
-    super.initState();
-    _ffi.inputModel.resetModifiers();
-  }
-
-  @override
-  void dispose() {
-    KustKeys.releaseAll(_ffi);
-    super.dispose();
-  }
-
-  void _key(int hid) {
-    HapticFeedback.selectionClick();
-    KustKeys.tap(_ffi, hid);
-  }
-
-  void _shortcut(int hid) {
-    HapticFeedback.selectionClick();
-    KustKeys.combo(_ffi, _isMac ? KustKeys.meta : KustKeys.ctrl, hid);
-  }
-
-  void _modifier(int hid) {
-    HapticFeedback.selectionClick();
-    KustKeys.toggle(_ffi, hid);
-  }
-
-  void _win() {
-    HapticFeedback.selectionClick();
-    if (KustKeys.held.contains(KustKeys.meta)) {
-      KustKeys.toggle(_ffi, KustKeys.meta);
-    } else {
-      KustKeys.tap(_ffi, KustKeys.meta);
-    }
-  }
-
-  Widget _k(String label, VoidCallback onTap,
-      {bool active = false,
-      IconData? icon,
-      bool highlight = false,
-      VoidCallback? onLongPress}) {
-    final bg = active
-        ? MyTheme.accent
-        : (highlight ? const Color(0xFF2D3A52) : _kBtnBg);
-    final edge = active
-        ? MyTheme.accent
-        : (highlight ? const Color(0xFF3C5D92) : _kBtnEdge);
-    final shape = RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(7), side: BorderSide(color: edge));
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: Material(
-          color: bg,
-          shape: shape,
-          child: InkWell(
-            customBorder: shape,
-            onTap: onTap,
-            onLongPress: onLongPress,
-            child: Center(
-              child: icon != null
-                  ? Icon(icon, size: 17, color: Colors.white)
-                  : FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: Text(label,
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 11)),
-                      ),
-                    ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _row(List<Widget> keys) => Expanded(child: Row(children: keys));
-
-  List<Widget> _rows() {
-    final held = KustKeys.held;
-    final mods = _row([
-      _k('Ctrl', () => _modifier(KustKeys.ctrl),
-          active: held.contains(KustKeys.ctrl)),
-      _k('Alt', () => _modifier(KustKeys.alt),
-          active: held.contains(KustKeys.alt)),
-      _k('Shift', () => _modifier(KustKeys.shift),
-          active: held.contains(KustKeys.shift)),
-      _isMac
-          ? _k('Cmd', () => _modifier(KustKeys.meta),
-              active: held.contains(KustKeys.meta))
-          : _k('Win', _win,
-              onLongPress: () => _modifier(KustKeys.meta),
-              active: held.contains(KustKeys.meta)),
-      _k('', widget.onBack, icon: Icons.mouse, highlight: true),
-    ]);
-    final fnKey = _k('Fn', () => setState(() => _fn = !_fn), active: _fn);
-    if (_fn) {
-      Widget f(int n) => _k('F$n', () => _key(KustKeys.f1 + n - 1));
-      return [
-        mods,
-        _row([f(1), f(2), f(3), f(4), fnKey]),
-        _row([f(5), f(6), f(7), f(8), _k('PgUp', () => _key(KustKeys.pgUp))]),
-        _row([
-          f(9),
-          f(10),
-          f(11),
-          f(12),
-          _k('PgDn', () => _key(KustKeys.pgDn)),
-        ]),
-      ];
-    }
-    final m = _isMac ? 'Cmd' : 'Ctrl';
-    return [
-      mods,
-      _row([
-        _k('Esc', () => _key(KustKeys.esc)),
-        _k('Tab', () => _key(KustKeys.tab)),
-        _k('Del', () => _key(KustKeys.del)),
-        _k('', () => _key(KustKeys.enter), icon: Icons.keyboard_return),
-        fnKey,
-      ]),
-      _row([
-        _k('', () => _key(KustKeys.left), icon: Icons.keyboard_arrow_left),
-        _k('', () => _key(KustKeys.up), icon: Icons.keyboard_arrow_up),
-        _k('', () => _key(KustKeys.down), icon: Icons.keyboard_arrow_down),
-        _k('', () => _key(KustKeys.right), icon: Icons.keyboard_arrow_right),
-        _k('Home', () => _key(KustKeys.home)),
-      ]),
-      _row([
-        _k('$m+C', () => _shortcut(KustKeys.keyC)),
-        _k('$m+V', () => _shortcut(KustKeys.keyV)),
-        _k('$m+Z', () => _shortcut(KustKeys.keyZ)),
-        _k('$m+A', () => _shortcut(KustKeys.keyA)),
-        _k('End', () => _key(KustKeys.end)),
-      ]),
-    ];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: KustKeys.changes,
-      builder: (_, __, ___) => Column(children: _rows()),
-    );
-  }
 }
 
 /// Screen-area gestures for the trackpad layout: drag pans, pinch zooms,
