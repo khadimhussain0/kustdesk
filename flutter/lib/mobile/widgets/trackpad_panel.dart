@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/mobile/widgets/kust_key_map.dart';
 import 'package:flutter_hbb/mobile/widgets/kust_keyboard.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
@@ -59,8 +60,13 @@ Future<void> kustSetTrackpadFraction(double? fraction) =>
         key: kOptionKustTrackpadFraction,
         value: fraction == null ? '' : fraction.toStringAsFixed(3));
 
-double kustTrackpadPanelWidth(double rowWidth, double fraction) =>
-    (rowWidth * fraction).clamp(_kMinPanelWidth, rowWidth * 0.5);
+double kustTrackpadPanelWidth(double rowWidth, double fraction) {
+  // While the phone rotates, a frame can be laid out at portrait width, where
+  // half the row is under the minimum; clamp() throws when min > max.
+  final max = rowWidth * 0.5;
+  final min = _kMinPanelWidth < max ? _kMinPanelWidth : max;
+  return (rowWidth * fraction).clamp(min, max);
+}
 
 /// Panel share that makes the screen area match the PC screen's shape, so the
 /// picture has no black bars and the trackpad gets all the leftover width.
@@ -150,23 +156,28 @@ class KustKeys {
     changes.value++;
   }
 
-  static Future<void> tap(FFI ffi, int hid) async {
+  /// Presses [modifiers] that aren't already held, taps [hid], releases them,
+  /// then releases the held one-shot modifiers too.
+  static Future<void> chord(FFI ffi, List<int> modifiers, int hid) async {
+    final pressed = modifiers.where((m) => !held.contains(m)).toList();
+    for (final m in pressed) {
+      _send(ffi, m, true);
+      await Future.delayed(_gap);
+    }
     _send(ffi, hid, true);
     await Future.delayed(_gap);
     _send(ffi, hid, false);
     await Future.delayed(_gap);
+    for (final m in pressed.reversed) {
+      _send(ffi, m, false);
+    }
     releaseAll(ffi);
   }
 
-  static Future<void> combo(FFI ffi, int modifier, int hid) async {
-    final pressModifier = !held.contains(modifier);
-    if (pressModifier) {
-      _send(ffi, modifier, true);
-      await Future.delayed(_gap);
-    }
-    await tap(ffi, hid);
-    if (pressModifier) _send(ffi, modifier, false);
-  }
+  static Future<void> tap(FFI ffi, int hid) => chord(ffi, const [], hid);
+
+  static Future<void> combo(FFI ffi, int modifier, int hid) =>
+      chord(ffi, [modifier], hid);
 
   static void releaseAll(FFI ffi) {
     if (held.isEmpty) return;
@@ -177,24 +188,19 @@ class KustKeys {
     changes.value++;
   }
 
-  static int? _hidForChar(String c) {
-    if (c.length != 1) return null;
-    final u = c.toLowerCase().codeUnitAt(0);
-    if (u >= 0x61 && u <= 0x7A) return keyA + (u - 0x61);
-    if (u >= 0x31 && u <= 0x39) return 0x1E + (u - 0x31);
-    if (u == 0x30) return 0x27;
-    if (c == ' ') return 0x2C;
-    if (c == '\n') return enter;
-    return null;
-  }
-
-  /// Phone-keyboard letters typed while Ctrl/Alt/Shift/Win is held go out as
-  /// real keys so shortcuts like Ctrl+S work. Returns false if not handled.
+  /// A character typed while Ctrl/Alt/Win is held goes out as its real key,
+  /// so Ctrl+S, Ctrl+Shift+T and Ctrl++ work. Returns false when nothing is
+  /// held, or when the character has no key (it is then typed as text, with
+  /// the held modifiers released first so they can't turn it into a shortcut).
   static bool tapCharIfModified(FFI ffi, String c) {
     if (held.isEmpty) return false;
-    final hid = _hidForChar(c);
-    if (hid == null) return false;
-    tap(ffi, hid);
+    final key = kustShortcutKeyForChar(c);
+    if (key == null) {
+      releaseAll(ffi);
+      return false;
+    }
+    final (hid, needsShift) = key;
+    chord(ffi, needsShift ? const [shift] : const [], hid);
     return true;
   }
 }

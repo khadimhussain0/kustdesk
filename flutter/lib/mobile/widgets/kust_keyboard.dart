@@ -83,6 +83,8 @@ Future<void> kustDictate(FFI ffi) async {
   var t = text.trim();
   final prev = KustKeyboard.typed.value;
   if (prev.isNotEmpty && !prev.endsWith(' ')) t = ' $t';
+  // A held Ctrl/Alt/Win would turn the dictated text into shortcuts.
+  KustKeys.releaseAll(ffi);
   bind.sessionInputString(sessionId: ffi.sessionId, value: t);
   KustKeyboard.typed.value = prev + t;
   _setSendReady(true);
@@ -196,23 +198,35 @@ class _KustKeyboardState extends State<KustKeyboard> {
     _repeat = null;
   }
 
+  /// The keyboard's ⇧ also acts as the PC's Shift for non-letter keys
+  /// (Shift+Enter, Shift+Tab, Shift+arrows, Ctrl+Shift+Z); it is used up by
+  /// the key it modifies.
+  List<int> _takeShift() {
+    if (!_shift) return const [];
+    setState(() => _shift = false);
+    return const [KustKeys.shift];
+  }
+
   void _enter() {
     if (!_allowed) return;
     HapticFeedback.selectionClick();
-    KustKeys.tap(_ffi, KustKeys.enter);
-    KustKeyboard.typed.value = '';
+    final shift = _takeShift();
+    KustKeys.chord(_ffi, shift, KustKeys.enter);
+    // Shift+Enter is a new line inside the same message, so keep the line.
+    if (shift.isEmpty) KustKeyboard.typed.value = '';
   }
 
   void _key(int hid) {
     if (!_allowed) return;
     HapticFeedback.selectionClick();
-    KustKeys.tap(_ffi, hid);
+    KustKeys.chord(_ffi, _takeShift(), hid);
   }
 
   void _shortcut(int hid) {
     if (!_allowed) return;
     HapticFeedback.selectionClick();
-    KustKeys.combo(_ffi, _isMac ? KustKeys.meta : KustKeys.ctrl, hid);
+    KustKeys.chord(
+        _ffi, [_isMac ? KustKeys.meta : KustKeys.ctrl, ..._takeShift()], hid);
   }
 
   void _modifier(int hid) {
