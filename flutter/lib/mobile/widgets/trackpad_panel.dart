@@ -199,11 +199,16 @@ class KustKeys {
   }
 }
 
+/// Height of the trackpad panel under the PC screen in upright mode.
+const double kKustUprightTrackpadHeight = 330;
+
 class TrackpadPanel extends StatelessWidget {
   final FFI ffi;
   final bool toolbarVisible;
+  final bool upright;
   final VoidCallback onOpenKeyboard;
   final VoidCallback onDictate;
+  final VoidCallback onRotate;
   final VoidCallback onSwapSide;
   final VoidCallback onToggleToolbar;
 
@@ -211,8 +216,10 @@ class TrackpadPanel extends StatelessWidget {
     Key? key,
     required this.ffi,
     required this.toolbarVisible,
+    required this.upright,
     required this.onOpenKeyboard,
     required this.onDictate,
+    required this.onRotate,
     required this.onSwapSide,
     required this.onToggleToolbar,
   }) : super(key: key);
@@ -239,17 +246,19 @@ class TrackpadPanel extends StatelessWidget {
                       icon: Icons.keyboard_return,
                       onTap: () => kustSendEnter(ffi),
                       active: true,
-                      child:
-                          const Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.keyboard_return,
-                            size: 17, color: Colors.white),
-                        SizedBox(width: 4),
-                        Text('Send',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600)),
-                      ]),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.keyboard_return,
+                              size: 17, color: Colors.white),
+                          SizedBox(width: 4),
+                          Text('Send',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600)),
+                        ]),
+                      ),
                     )
                   : _ToolButton(
                       icon: Icons.mic,
@@ -257,8 +266,16 @@ class TrackpadPanel extends StatelessWidget {
                       child: const KustMicIcon()),
             ),
             const SizedBox(width: 5),
-            _ToolButton(icon: Icons.swap_horiz, onTap: onSwapSide),
+            _ToolButton(
+                icon: upright
+                    ? Icons.stay_current_landscape
+                    : Icons.stay_current_portrait,
+                onTap: onRotate),
             const SizedBox(width: 5),
+            if (!upright) ...[
+              _ToolButton(icon: Icons.swap_horiz, onTap: onSwapSide),
+              const SizedBox(width: 5),
+            ],
             _ToolButton(
                 icon: Icons.more_horiz,
                 onTap: onToggleToolbar,

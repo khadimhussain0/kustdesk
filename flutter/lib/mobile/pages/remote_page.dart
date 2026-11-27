@@ -590,7 +590,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                               }
                               if (_kustUprightActive &&
                                   orientation == Orientation.portrait) {
-                                return _uprightKeyboardBody();
+                                return _uprightBody();
                               }
                               if (_useTrackpad(orientation)) {
                                 return _trackpadBody();
@@ -868,17 +868,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 onMouse: _exitKustKeyboard,
                 onRotate: _toggleKustUpright,
               )
-            : TrackpadPanel(
-                ffi: gFFI,
-                toolbarVisible: _showBar,
-                onOpenKeyboard: () => setState(() => _trackpadKeys = true),
-                onDictate: () => kustDictate(gFFI),
-                onSwapSide: () {
-                  setState(() => _trackpadOnLeft = !_trackpadOnLeft);
-                  kustSetTrackpadOnLeft(_trackpadOnLeft);
-                },
-                onToggleToolbar: () => setState(() => _showBar = !_showBar),
-              ),
+            : _trackpadPanel(upright: false),
       );
       final middle = _trackpadKeys ? <Widget>[] : <Widget>[divider];
       return Row(
@@ -889,12 +879,14 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     });
   }
 
-  bool get _kustUprightActive =>
-      _trackpadEnabled && _trackpadKeys && _kustUpright;
+  bool get _kustUprightActive => _trackpadEnabled && _kustUpright;
 
-  /// Upright phone while typing: PC screen on top, keyboard underneath.
-  Widget _uprightKeyboardBody() {
-    _syncSidePanelWidth(0, bottom: kKustUprightKeyboardHeight);
+  /// Upright phone: PC screen on top, the keyboard or the trackpad underneath.
+  Widget _uprightBody() {
+    final bottomHeight = _trackpadKeys
+        ? kKustUprightKeyboardHeight
+        : kKustUprightTrackpadHeight;
+    _syncSidePanelWidth(0, bottom: bottomHeight);
     return Column(children: [
       Expanded(
         child: Container(
@@ -903,28 +895,45 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               ffi: gFFI, child: getBodyForMobile(trackpad: true)),
         ),
       ),
-      KustKeyboard(
-        ffi: gFFI,
-        upright: true,
-        onMouse: _exitKustKeyboard,
-        onRotate: _toggleKustUpright,
-      ),
+      _trackpadKeys
+          ? KustKeyboard(
+              ffi: gFFI,
+              upright: true,
+              onMouse: _exitKustKeyboard,
+              onRotate: _toggleKustUpright,
+            )
+          : SizedBox(
+              height: bottomHeight,
+              child: _trackpadPanel(upright: true),
+            ),
     ]);
   }
 
+  Widget _trackpadPanel({required bool upright}) => TrackpadPanel(
+        ffi: gFFI,
+        toolbarVisible: _showBar,
+        upright: upright,
+        onOpenKeyboard: () => setState(() => _trackpadKeys = true),
+        onDictate: () => kustDictate(gFFI),
+        onRotate: _toggleKustUpright,
+        onSwapSide: () {
+          setState(() => _trackpadOnLeft = !_trackpadOnLeft);
+          kustSetTrackpadOnLeft(_trackpadOnLeft);
+        },
+        onToggleToolbar: () => setState(() => _showBar = !_showBar),
+      );
+
+  /// Upright and landscape are both app-only orientation requests; the phone's
+  /// own auto-rotate setting is never read or written.
   void _toggleKustUpright() {
     setState(() => _kustUpright = !_kustUpright);
     kustApplyUpright(_kustUpright);
   }
 
+  /// Back to the trackpad, keeping the current orientation.
   void _exitKustKeyboard() {
-    final wasUpright = _kustUpright;
-    setState(() {
-      _trackpadKeys = false;
-      _kustUpright = false;
-    });
+    setState(() => _trackpadKeys = false);
     KustKeyboard.typed.value = '';
-    if (wasUpright) kustApplyUpright(false);
   }
 
   void _syncSidePanelWidth(double width, {double bottom = 0}) {
