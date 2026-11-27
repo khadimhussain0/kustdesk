@@ -27,11 +27,9 @@ const Color _kHint = Color(0xFF6B717B);
 bool kustTrackpadLayoutEnabled() =>
     bind.mainGetLocalOption(key: kOptionKustTrackpadLayout) != 'N';
 
-Future<void> kustSetTrackpadLayoutEnabled(bool enabled) async {
-  await bind.mainSetLocalOption(
-      key: kOptionKustTrackpadLayout, value: enabled ? 'Y' : 'N');
-  await kustApplyOrientation(enabled);
-}
+Future<void> kustSetTrackpadLayoutEnabled(bool enabled) =>
+    bind.mainSetLocalOption(
+        key: kOptionKustTrackpadLayout, value: enabled ? 'Y' : 'N');
 
 bool kustTrackpadOnLeft() =>
     bind.mainGetLocalOption(key: kOptionKustTrackpadSide) == 'left';

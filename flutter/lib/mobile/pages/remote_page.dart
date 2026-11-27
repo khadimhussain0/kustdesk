@@ -108,7 +108,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   bool _trackpadEnabled = kustTrackpadLayoutEnabled();
   bool _trackpadOnLeft = kustTrackpadOnLeft();
   bool _trackpadKeys = false;
-  bool _kustUpright = false;
+  // Sessions open upright, the way a phone is usually held; rotate for landscape.
+  bool _kustUpright = true;
   double? _trackpadFraction = kustTrackpadFraction();
   bool _draggingDivider = false;
 
@@ -147,7 +148,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _physicalFocusNode.requestFocus();
     if (_trackpadEnabled) {
       _showBar = false;
-      kustApplyOrientation(true);
+      kustApplyUpright(true);
     }
     HardwareKeyboard.instance.addHandler(_handleLocalKeyEvent);
     gFFI.inputModel.listenToMouse(true);
@@ -959,10 +960,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     setState(() {
       _trackpadEnabled = !_trackpadEnabled;
       _trackpadKeys = false;
-      _kustUpright = false;
+      _kustUpright = true;
       _showBar = !_trackpadEnabled;
     });
     kustSetTrackpadLayoutEnabled(_trackpadEnabled);
+    if (_trackpadEnabled) {
+      kustApplyUpright(true);
+    } else {
+      kustApplyOrientation(false);
+    }
   }
 
   Widget getBodyForDesktopWithListener() {
