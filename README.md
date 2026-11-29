@@ -1,3 +1,15 @@
+# Kustdesk
+
+An Android client for RustDesk with a real trackpad, for controlling a Windows PC from your phone: LEFT and RIGHT buttons you hold like real ones, a scroll wheel, and a built-in keyboard that keeps the PC screen visible and sends Ctrl, Alt and Win shortcuts. The PC keeps the normal RustDesk app and its usual ID and password.
+
+- Download: the APK on the [latest release](https://github.com/khadimhussain0/kustdesk/releases/latest) (64-bit ARM Android).
+- How it works, with screenshots: [Control your PC from your phone with a real trackpad](https://khadim.tech/blog/control-pc-from-phone).
+- Code and build notes: [kustdesk/README.md](kustdesk/README.md)
+
+Everything below is RustDesk's own README.
+
+---
+
 <p align="center">
   <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
   <a href="#raw-steps-to-build">Build</a> •
