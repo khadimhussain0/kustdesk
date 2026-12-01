@@ -45,9 +45,16 @@ if [ "$SYNC" = 1 ]; then
     mkdir -p "$B/flutter/android/app/src/main/res/raw"
     rsync -rt --delete "$SRC/flutter/android/app/src/main/res/raw/" "$B/flutter/android/app/src/main/res/raw/" || fail "rsync res/raw/"
   fi
+  # App icons (kustdesk/make_icons.py writes them) and the adaptive icon's background colour
+  for d in "$SRC"/flutter/android/app/src/main/res/mipmap-*/; do
+    rsync -rt "$d" "$B/flutter/android/app/src/main/res/$(basename "$d")/" || fail "rsync $(basename "$d")"
+  done
+  rsync -t "$SRC/flutter/android/app/src/main/res/values/ic_launcher_background.xml" \
+        "$B/flutter/android/app/src/main/res/values/" || fail "rsync ic_launcher_background.xml"
   # Strip CRs that a Windows checkout may add (text sources only; never binaries such as .wav)
   find flutter/lib flutter/android/app/src/main/kotlin flutter/android/app/build.gradle \
        flutter/android/app/src/main/AndroidManifest.xml flutter/android/app/src/main/res/values \
+       flutter/android/app/src/main/res/mipmap-anydpi-v26 \
        -type f \( -name '*.dart' -o -name '*.kt' -o -name '*.gradle' -o -name '*.xml' \) -print0 2>/dev/null \
     | xargs -0 -r grep -lI $'\r' 2>/dev/null \
     | xargs -r sed -i 's/\r$//' || true

@@ -38,4 +38,5 @@ Add `--rust` only when Rust code changes. A Dart-only rebuild takes about 80 sec
 ## Other files here
 
 - `make_sounds.py`: regenerates the click and wheel sounds: `python make_sounds.py flutter/android/app/src/main/res/raw`.
+- `make_icons.py`: regenerates Kustdesk's own icon at every Android size (launcher, adaptive, themed, notification): `python kustdesk/make_icons.py flutter/android/app/src/main/res --preview <dir>`; `--preview` also writes 512 and 1024 px copies for listings.
 - `layout-preview.html`: the interactive mock-up the layout was designed from.
